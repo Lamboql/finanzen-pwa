@@ -1,0 +1,22 @@
+eigene Kosten,Geldbetrag,geteilte Kosten,Geldbetrag,Familienausgaben,Geldbetrag,Einmalzahlung,Gesamtbetrag,bereits Gezahlt,noch Bezahlen,Mindestguthaben (Wahl),Aktueller Stand
+Parkplatz,10,Miete,10,Handy Mama,10,Für 100k,10000,10000,0,1000,300
+Autoversicherung,10,Strom,10,NHL Papa,10,Für 200k,20000,8000,12000,2000,600
+Handy,10,Internet,10,Papa und Mama,10
+KI Kosten,10,GEZ,10,Familien Festkosten,10,Geldanlagen monatlich,Geldbetrag,Kapital,Amerika,Schwellenländer,Europa,Rest,WKN Nummer
+Autosteuren,10,"RTL+, Netflix, Disney+, Magenta",10,,,iShares Core MSCI World UCITS ETF USD (Acc),0,10000,"0,725",0,"0,153","0,122",A0RPWH
+Youtube Premium,10,Hausratversicherung,10,,,iShares MSCI EM UCITS ETF USD (Dist),0,5000,0,1,0,0,A0HGWC
+Amazon Prime,10,Bausparvertrag Führungsgebühren,"1,5",,,iShares Edge MSCI Europe Momentum Factor UCITS ETF (Acc),0,3000,0,0,1,0,A12DPN
+Haftpflichtversicherung,10,Miete 2,10,,,iShares MSCI ACWI UCITS ETF USD (Acc),0,20000,"0,643","0,123","0,142","0,092",A1JMDF
+Google Cloud-Speicher,10,,10,,,State Street SPDR MSCI ACWI IMI UCITS ETF (Acc),500,15000,"0,635","0,123","0,137","0,105",A1JJTD
+,,,,,,Beispiel Altersvorsorge,0,0,0,0,0,0,0
+Bausparvertrag Führungsgebühren,"1,5",,,,,P2P Beispiel,0,2000
+Fahrrad Versicherung,"5,5",,,,,RLS Aktie,100,0
+Festkosten,10,,,,,AVD Eigenanteil + Staat,50,0
+,,,,,,,,,Amerika %,Schwellenländer %,Europa %,Rest %,Gesamt Anteil
+Geldanlagen monatlich,Geldbetrag,,,,,,ETF Vermögen,"53.000,00","55,92","17,56","17,78","8,75","94,81"
+ETF,1000,,,,,,P2P Kredite,"2.000,00",,,,,"3,58"
+Bausparvertrag M,200,,,,,,Einzel Aktie,"0,00",,,,,"0,00"
+Bausparvertrag M&J,100,,,,,,Altersvorsorge,"0,00"
+P2P Kredite,0,,,,,,Bausparverträge,"900,00"
+Einzel Aktien Eigenanteil,300,,,,,,Gesamt,"55.900,00"
+AVD Eigenanteil,100
