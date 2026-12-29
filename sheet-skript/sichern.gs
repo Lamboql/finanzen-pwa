@@ -8,18 +8,7 @@ const BLATT = 'Tabellenblatt1';
 // Käufe vor diesem Monat stecken schon in den Stückzahlen und werden nicht eingetragen.
 const ERSTER_KAUFMONAT = '2027-01';
 
-const istDatum = (x) => Object.prototype.toString.call(x) === '[object Date]';
-
-// Einmal von Hand ausführen: richtet den täglichen Lauf zwischen 22 und 23 Uhr ein und sichert sofort.
-function einrichten() {
-  ScriptApp.getProjectTriggers()
-    .filter((t) => t.getHandlerFunction() === 'sichern')
-    .forEach((t) => ScriptApp.deleteTrigger(t));
-  const zone = SpreadsheetApp.getActive().getSpreadsheetTimeZone();
-  ScriptApp.newTrigger('sichern').timeBased().everyDays(1).atHour(22).inTimezone(zone).create();
-  sichern();
-}
-
+// Steht als erste Funktion im Code, damit Apps Script sie beim Ausführen vorauswählt.
 function sichern() {
   const datei = SpreadsheetApp.getActive();
   const lies = () => datei.getSheetByName(BLATT).getDataRange().getValues();
@@ -32,6 +21,18 @@ function sichern() {
   sichereKurse(datei, werte);
   sichereGesamtwert(datei, werte);
   if (fehler.length) throw new Error(fehler.join(' | '));
+}
+
+const istDatum = (x) => Object.prototype.toString.call(x) === '[object Date]';
+
+// Einmal von Hand ausführen: richtet den täglichen Lauf zwischen 22 und 23 Uhr ein und sichert sofort.
+function einrichten() {
+  ScriptApp.getProjectTriggers()
+    .filter((t) => t.getHandlerFunction() === 'sichern')
+    .forEach((t) => ScriptApp.deleteTrigger(t));
+  const zone = SpreadsheetApp.getActive().getSpreadsheetTimeZone();
+  ScriptApp.newTrigger('sichern').timeBased().everyDays(1).atHour(22).inTimezone(zone).create();
+  sichern();
 }
 
 // Eine Zeile je Monat und Anlage in "Käufe": Betrag geteilt durch den Schlusskurs am 1. (oder am nächsten Handelstag).
@@ -80,11 +81,11 @@ function sichereKaeufe(datei, werte) {
 const TAG = 86400000;
 const LAENDER = {
   usa: ['United States'],
-  europa: ['United Kingdom', 'France', 'Switzerland', 'Germany', 'Netherlands', 'Sweden', 'Spain', 'Italy', 'Denmark', 'Belgium', 'Finland', 'Norway', 'Portugal', 'Ireland', 'Austria'],
-  rest: ['Japan', 'Canada', 'Australia', 'Singapore', 'Hong Kong', 'Israel', 'New Zealand'],
+  europa: ['United Kingdom', 'France', 'Switzerland', 'Germany', 'Netherlands', 'Sweden', 'Spain', 'Italy', 'Denmark', 'Belgium', 'Finland', 'Norway', 'Portugal', 'Ireland', 'Austria', 'Europe'],
+  rest: ['Japan', 'Canada', 'Australia', 'Singapore', 'Hong Kong', 'Israel', 'New Zealand', 'Other Developed'],
   // Schwellenländer nach MSCI
   em: ['Taiwan', 'China', 'Korea (South)', 'South Korea', 'Korea', 'India', 'Brazil', 'South Africa', 'Saudi Arabia', 'Mexico', 'United Arab Emirates', 'Thailand', 'Poland', 'Indonesia', 'Malaysia',
-    'Kuwait', 'Hungary', 'Qatar', 'Greece', 'Peru', 'Chile', 'Turkey', 'Türkiye', 'Colombia', 'Philippines', 'Czech Republic', 'Czechia', 'Egypt', 'Russian Federation', 'Russia'],
+    'Kuwait', 'Hungary', 'Qatar', 'Greece', 'Peru', 'Chile', 'Turkey', 'Türkiye', 'Colombia', 'Philippines', 'Czech Republic', 'Czechia', 'Egypt', 'Russian Federation', 'Russia', 'Emerging Markets'],
 };
 
 // Blatt "Regionen": Kürzel, USA, Schwellenländer, Europa, Rest, Stand, Quelle (Internetadresse).
@@ -109,17 +110,35 @@ function sichereRegionen(datei) {
   if (fehler.length) throw new Error(`Regionen nicht aktualisiert: ${fehler.join('; ')}`);
 }
 
-// Länder und Gewichte in Prozent, entweder aus einer CSV-Datei mit allen Aktien oder aus der Ländertabelle einer Fondsseite.
+// Länder und Gewichte in Prozent, aus einer CSV-Datei mit allen Aktien, der Ländertabelle einer Fondsseite oder deren Regionswerten.
 function laenderAus(text) {
   const tabelle = /id="fund-geographical-breakdown" value="([^"]*)"/.exec(text);
   if (tabelle) {
     const daten = JSON.parse(tabelle[1].replace(/&#34;|&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&'));
     return daten.attrArray.map((x) => [x.name.value, Number(x.weight.originalValue)]);
   }
+  if (text.includes('"regionExposures":[')) return laenderAusRegionen(text);
   const zeilen = Utilities.parseCsv(text.slice(Math.max(0, text.indexOf('Ticker,'))));
   const [land, gewicht, art] = ['Location', 'Weight (%)', 'Asset Class'].map((x) => zeilen[0].indexOf(x));
   if (land < 0 || gewicht < 0 || art < 0) throw new Error('Datenformat unbekannt');
   return zeilen.slice(1).filter((z) => z[art] === 'Equity').map((z) => [z[land], Number(z[gewicht].replace(/,/g, ''))]);
+}
+
+// Fondsseite mit vollständigen Regionswerten, aber nur den größten Ländern. USA und Südkorea kommen aus der Ländertabelle.
+// Der Index zählt Südkorea zum Pazifikraum. Hier zählt es wie bei den übrigen Fonds zu den Schwellenländern.
+function laenderAusRegionen(text) {
+  const region = {};
+  const muster = /"regionCode":"(\w+)","regionName":"[^"]*","benchmarkMktPercent":[^,]*,"fundMktPercent":(-?[\d.]+),"holdingStatCode":"FTCTYATPCS"/g;
+  for (let t = muster.exec(text); t; t = muster.exec(text)) region[t[1]] = Number(t[2]);
+  const land = (name) => {
+    const t = new RegExp(`scope="row"[^>]*>\\s*${name}\\s*</th>\\s*<td[^>]*>[^<]*</td>(?:\\s|<!---->)*<td[^>]*>\\s*([\\d.]+)%`).exec(text);
+    if (!t) throw new Error(`${name} nicht gefunden`);
+    return Number(t[1]);
+  };
+  if (['NA', 'EU', 'EM', 'FE'].some((k) => !(region[k] > 0))) throw new Error('Regionswerte unvollständig');
+  const [usa, korea] = [land('United States of America'), land('South Korea')];
+  return [['United States', usa], ['South Korea', korea], ['Emerging Markets', region.EM], ['Europe', region.EU],
+    ['Other Developed', region.NA - usa + region.FE - korea + (region.ME || 0) + (region.OT || 0)]];
 }
 
 // Anteile je Region, auf 100 % umgerechnet (ohne Bargeld).

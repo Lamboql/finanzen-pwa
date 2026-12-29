@@ -204,3 +204,17 @@ test('Sheet-Skript: Länderanteile wöchentlich aus CSV und Fondsseite, alte Wer
   assert.throws(() => s.lauf('sichern', Date.UTC(2027, 0, 5, 21)), /X:C.*X:D.*X:E/);
   assert.equal(b.Monatswerte.length, 3); // Sicherung lief trotzdem
 });
+
+test('Sheet-Skript: Regionswerte einer Fondsseite, Südkorea zählt zu den Schwellenländern', () => {
+  const haupt = [['Geldanlagen monatlich', 'Geldbetrag', 'Kürzel', 'Kurs', 'Kursstatus'], ['Gesamt', 1000, '', '', '']];
+  const reg = (code, w, art = 'FTCTYATPCS') => `{"regionCode":"${code}","regionName":"x","benchmarkMktPercent":null,"fundMktPercent":${w},"holdingStatCode":"${art}"}`;
+  const land = (n, w) => `<tr><th _a="" scope="row">${n}</th><td _a="">R</td><!----><td _a="" class="numeric"> ${w}% </td></tr>`;
+  const seite = (korea) => `${land('United States of America', '60.00')}${korea}<script>{"regionExposures":[${[reg('EM', 10), reg('EU', 15), reg('FE', 10.5), reg('NA', 64), reg('ME', 0.5), reg('EM', 99, 'MSCTYATPCS')]}]}</script>`;
+  const b = { Regionen: [['Kürzel', 'USA', 'Schwellenländer', 'Europa', 'Rest', 'Stand', 'Quelle'], ['X:A', '', '', '', '', '', 'https://a']] };
+  skript(haupt, b, () => null, { 'https://a': seite(land('South Korea', '2.00')) }).lauf('sichern', Date.UTC(2026, 11, 29, 21));
+  assert.deepEqual(Array.from(b.Regionen[1].slice(1, 5)), [0.6, 0.12, 0.15, 0.13]);
+  // Fehlt ein Land, werden keine falschen Werte geschrieben.
+  const c = { Regionen: [b.Regionen[0], ['X:A', '', '', '', '', '', 'https://a']] };
+  assert.throws(() => skript(haupt, c, () => null, { 'https://a': seite('') }).lauf('sichern', Date.UTC(2026, 11, 29, 21)), /South Korea nicht gefunden/);
+  assert.equal(c.Regionen[1][1], '');
+});
