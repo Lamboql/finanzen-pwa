@@ -4,11 +4,13 @@ import { vormonatsWert } from './parse.js';
 const TAG = 86400000;
 const monat = (ts) => new Date(ts).toISOString().slice(0, 7);
 
-// Zeilen [Datum als Tageszahl, Gesamtwert] aus dem Blatt "Monatswerte" → [{ ts, gesamt }]. Andere Zeilen zählen nicht.
-export function leseMonatswerte(zeilen = []) {
-  return zeilen
+// Zeilen [Datum als Tageszahl, Gesamtwert] aus dem Blatt "Monatswerte" → [{ ts, gesamt, p2p, bauspar }]. Andere Zeilen zählen nicht.
+// Die Teilsummen fehlen (null), solange das Skript sie noch nicht gespeichert hat.
+export function leseMonatswerte(zeilen) {
+  const zahl = (x) => (typeof x === 'number' ? x : null);
+  return (zeilen ?? [])
     .filter(([tag, gesamt]) => typeof tag === 'number' && typeof gesamt === 'number' && tag > 0 && gesamt > 0)
-    .map(([tag, gesamt]) => ({ ts: Math.round((tag - 25569) * TAG), gesamt }))
+    .map(([tag, gesamt, , p2p, , , bauspar]) => ({ ts: Math.round((tag - 25569) * TAG), gesamt, p2p: zahl(p2p), bauspar: zahl(bauspar) }))
     .sort((a, b) => a.ts - b.ts);
 }
 

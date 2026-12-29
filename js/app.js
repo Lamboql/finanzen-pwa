@@ -6,6 +6,7 @@ import { leseLokal, mitStandard, neuerer, speichereLokal, STANDARD } from './ein
 import { formularHtml, leseFormular } from './einstellungen-ansicht.js';
 import { fehlendeZiele, imZiel, leseZiel, mitRest, naechsteRate, rateIn, sparplanVerlauf, TOLERANZ, vergleicheZiel, zielBetraege, ZIEL_FELDER, zielSumme, zielVollstaendig } from './ziel.js';
 import { haltefristen, leseBausparDaten, leseKaeufe, lesePrognose, monateBisMindest, PROGNOSE_FELDER, PROGNOSE_STANDARD, vermoegensPrognose } from './prognose.js';
+import { einzahlungenSeit, kontrolliere, leseAlter, leseRegionen } from './kontrolle.js';
 
 const eur = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' });
 const pct = new Intl.NumberFormat('de-DE', { style: 'percent', minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -16,7 +17,7 @@ const GESAMT_KEY = 'finanzen.gesamt.v1';
 const lesenGesamt = () => JSON.parse(localStorage.getItem(GESAMT_KEY) || '[]');
 
 // Wird unten auf der Startseite angezeigt. Bei jeder Änderung zusammen mit VERSION in sw.js erhöhen.
-const APP_VERSION = 22;
+const APP_VERSION = 23;
 const EINSTELLUNGEN_DATEI = 'einstellungen.json';
 let einstellungen = mitStandard(leseLokal()?.werte);
 const quelle = () => `${einstellungen.sheetId}/${einstellungen.tab}`;
@@ -27,6 +28,9 @@ const statusEl = document.getElementById('status');
 let model = null;
 let monatswerte = []; // aus dem Blatt "Monatswerte"
 let kaeufe = []; // aus dem Blatt "Käufe"
+let alterDaten = []; // aus dem Blatt "Altersvorsorge"
+let einzahlungenBekannt = false; // nur wenn alle Zusatzblätter lesbar waren
+let hinweise = []; // fehlende oder veraltete Einträge in den Zusatzblättern
 let bausparDaten = {}; // Gebühr und Zahltag je Vertrag aus dem Blatt "Bausparen"
 let driveFehler = null; // Meldung, wenn der Abgleich über Google Drive fehlschlägt
 
@@ -97,16 +101,16 @@ async function sheetCsv() {
   return valuesToCsv(json.values ?? []);
 }
 
-// Zeilen aus einem Zusatzblatt (Monatswerte, Käufe, Bausparen). Fehlt das Blatt, ist die Liste leer.
+// Zeilen aus einem Zusatzblatt (Monatswerte, Käufe, Bausparen). Fehlt das Blatt oder scheitert die Abfrage, ist das Ergebnis null.
 async function ladeZeilen(blatt, spalten) {
   try {
     const bereich = encodeURIComponent(`${blatt}!${spalten}`);
     const res = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${einstellungen.sheetId}/values/${bereich}?valueRenderOption=UNFORMATTED_VALUE`, {
       headers: { Authorization: `Bearer ${accessToken}` }, cache: 'no-store',
     });
-    return res.ok ? (await res.json()).values ?? [] : [];
+    return res.ok ? (await res.json()).values ?? [] : null;
   } catch {
-    return [];
+    return null;
   }
 }
 
@@ -130,10 +134,11 @@ async function laden() {
   try {
     if (!accessToken || Date.now() > tokenAblauf) await anmelden('none');
     await einstellungenAbgleichen();
-    const [text, monatZeilen, kaufZeilen, bausparZeilen] = await Promise.all([
-      sheetCsv(), ladeZeilen(SHEET.monatswerteTab, 'A2:B'), ladeZeilen(SHEET.kaeufeTab, 'A2:F'), ladeZeilen(SHEET.bausparTab, 'A2:G'),
+    const [text, monatZeilen, kaufZeilen, bausparZeilen, alterZeilen, regionenZeilen] = await Promise.all([
+      sheetCsv(), ladeZeilen(SHEET.monatswerteTab, 'A2:G'), ladeZeilen(SHEET.kaeufeTab, 'A2:F'), ladeZeilen(SHEET.bausparTab, 'A2:G'),
+      ladeZeilen(SHEET.alterTab, 'A2:E'), ladeZeilen(SHEET.regionenTab, 'A2:G'),
     ]);
-    const zusatz = { monate: leseMonatswerte(monatZeilen), kaeufe: leseKaeufe(kaufZeilen), bauspar: leseBausparDaten(bausparZeilen) };
+    const zusatz = { monate: leseMonatswerte(monatZeilen), kaeufe: kaufZeilen && leseKaeufe(kaufZeilen), bauspar: leseBausparDaten(bausparZeilen), alter: leseAlter(alterZeilen), regionen: leseRegionen(regionenZeilen), vollstaendig: Boolean(kaufZeilen && bausparZeilen && alterZeilen) };
     const ts = Date.now();
     localStorage.setItem(CACHE_KEY, JSON.stringify({ text, ...zusatz, ts, quelle: quelle() }));
     return { text, ...zusatz, ts, live: true };
@@ -333,7 +338,7 @@ function gesamtBalken(m) {
 
 // Nur bei Problemen: eine Zeile über dem Gesamtwert, mehrere Hinweise zum Aufklappen.
 function hinweisBox(m) {
-  const texte = m.pruefungen.filter((p) => !p.ok).map((p) => esc(p.text));
+  const texte = [...m.pruefungen.filter((p) => !p.ok).map((p) => p.text), ...hinweise].map(esc);
   if (!texte.length) return '';
   const folge = m.betraegeVollstaendig ? '' : '<br><strong>Der Gesamtwert ist unvollständig.</strong>';
   if (texte.length === 1) return `<div class="hinweis" role="status">⚠ ${texte[0]}${folge}</div>`;
@@ -485,6 +490,12 @@ function viewStart(m) {
   const vor = waehleVormonat(monatswerte, lesenGesamt(), Date.now());
   const diff = vor ? m.gesamtMitBausparen - vor.gesamt : null;
   const vorzeichen = diff >= 0 ? '+' : '';
+  // Teil der Veränderung aus eigenen Einzahlungen und Zuschüssen, der Rest ist Kursentwicklung.
+  const eingezahlt = vor ? einzahlungenSeit(vor, {
+    kaeufe, alter: alterDaten, bauspar: m.bausparen.map((b) => bausparDaten[b.zeile]).filter(Boolean), p2pSumme: m.p2pSumme, bausparSumme: m.bausparSumme,
+  }) : 0;
+  const davon = (name, wert) => `<div class="zeile"><span>${name}</span><span class="rechts">${wert > 0 ? '+' : ''}${eur.format(wert)}</span></div>`;
+  const aufteilung = vor && einzahlungenBekannt ? `<div class="raten">${davon('davon eingezahlt', eingezahlt)}${davon('davon Kursentwicklung', diff - eingezahlt)}</div>` : '';
   const veraenderung = vor
     ? `${vorzeichen}${eur.format(diff)}<br><small>${vorzeichen}${pct.format(diff / vor.gesamt)}</small>`
     : '–<br><small>kein Vormonat</small>';
@@ -503,6 +514,7 @@ function viewStart(m) {
         <div class="zeile"><span>Bausparverträge</span><span class="rechts">${eur.format(m.bausparSumme)}</span></div>
         <div class="zeile summe"><span>Summe</span><span class="rechts">${eur.format(m.gesamtMitBausparen)}</span></div>
         <div class="zeile"><span>Veränderung zum Vormonat</span><span class="rechts">${veraenderung}</span></div>
+        ${aufteilung}
         <div class="zeile"><span>Sparraten monatlich</span><span class="rechts">${eur.format([...m.etfs, ...m.p2p, ...m.aktien, ...m.altersvorsorge, ...m.bausparen].reduce((s, x) => s + (x.monatsrate ?? 0), 0))}</span></div>
         ${sparratenListe(m)}
       </div>
@@ -594,6 +606,13 @@ async function starten() {
     monatswerte = daten.monate ?? [];
     kaeufe = daten.kaeufe ?? [];
     bausparDaten = daten.bauspar ?? {};
+    alterDaten = daten.alter ?? [];
+    einzahlungenBekannt = Boolean(daten.vollstaendig);
+    // Ein gespeicherter Stand aus einer älteren App-Version enthält diese Daten noch nicht.
+    hinweise = daten.regionen ? kontrolliere({
+      kaufplan: model.kaufplan, raten: [...model.etfs, ...model.p2p, ...model.aktien], kaeufe: daten.kaeufe, alter: alterDaten,
+      bauspar: model.bausparen.map((b) => ({ name: b.name, stichtag: bausparDaten[b.zeile]?.stichtag })), regionen: daten.regionen, ersterKaufmonat: SHEET.ersterKaufmonat,
+    }) : [];
     // Ohne Netz schlägt auch Drive fehl. Das meldet schon der Offline-Stand.
     if (!daten.live) driveFehler = null;
     // Einen unvollständigen Gesamtwert nicht speichern, er würde den Vormonatsvergleich verfälschen.

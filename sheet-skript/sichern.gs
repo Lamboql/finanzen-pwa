@@ -154,22 +154,34 @@ function sichereKurse(datei, werte) {
   });
 }
 
+const TEILSUMMEN = ['ETF Vermögen', 'P2P Kredite', 'Einzel Aktie', 'Altersvorsorge', 'Bausparverträge'];
+
 // Eine Zeile je Monat in "Monatswerte". Der letzte Lauf im Monat bleibt als Monatswert stehen.
 function sichereGesamtwert(datei, werte) {
   let gesamt = null;
+  let spalte = -1;
   werte.forEach((z) => {
     const c = z.indexOf('Gesamt');
-    if (c >= 0 && typeof z[c + 1] === 'number') gesamt = z[c + 1];
+    if (c >= 0 && typeof z[c + 1] === 'number') { gesamt = z[c + 1]; spalte = c; }
   });
   if (!(gesamt > 0)) throw new Error('Gesamtwert nicht gefunden oder nicht lesbar.');
   const blatt = datei.getSheetByName('Monatswerte') || neuesBlatt(datei, 'Monatswerte', ['Datum', 'Gesamtwert']);
+  // Teilsummen aus derselben Spalte. Eine fehlende Summe bleibt leer.
+  const runde = (x) => Math.round(x * 100) / 100;
+  const teile = TEILSUMMEN.map((name) => {
+    const z = werte.find((x) => x[spalte] === name && typeof x[spalte + 1] === 'number');
+    return z ? runde(z[spalte + 1]) : '';
+  });
+  const fehlend = 2 + teile.length - blatt.getMaxColumns();
+  if (fehlend > 0) blatt.insertColumnsAfter(blatt.getMaxColumns(), fehlend);
+  blatt.getRange(1, 3, 1, TEILSUMMEN.length).setValues([TEILSUMMEN]);
   const zone = datei.getSpreadsheetTimeZone();
   const monat = (d) => Utilities.formatDate(d, zone, 'yyyy-MM');
   const jetzt = new Date();
   const letzte = blatt.getLastRow();
   const datum = letzte > 1 ? blatt.getRange(letzte, 1).getValue() : null;
   const zeile = istDatum(datum) && monat(datum) === monat(jetzt) ? letzte : letzte + 1;
-  blatt.getRange(zeile, 1, 1, 2).setValues([[jetzt, Math.round(gesamt * 100) / 100]]);
+  blatt.getRange(zeile, 1, 1, 2 + teile.length).setValues([[jetzt, runde(gesamt), ...teile]]);
 }
 
 function neuesBlatt(datei, name, kopf) {

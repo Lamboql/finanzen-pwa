@@ -8,6 +8,11 @@ export const SHEET = {
   // Käufe für die Haltefristen sowie Gebühr und Zahltag der Bausparverträge. Beide Blätter dürfen fehlen.
   kaeufeTab: 'Käufe',
   bausparTab: 'Bausparen',
+  // Stand, Rate und Zahltag der Altersvorsorge sowie Länderanteile der ETFs. Beide Blätter dürfen fehlen.
+  alterTab: 'Altersvorsorge',
+  regionenTab: 'Regionen',
+  // Ab diesem Monat trägt das Skript Käufe ein. Frühere Monate werden nicht geprüft.
+  ersterKaufmonat: '2027-01',
   // OAuth-Client-ID vom Typ "Webanwendung" aus der Google Cloud Console.
   // Die Client-ID ist kein Geheimnis. Ohne sie zeigt die App einen Fehler.
   clientId: '571445690185-gp42mugki130mce3kqrtbttbh1at1p43.apps.googleusercontent.com',

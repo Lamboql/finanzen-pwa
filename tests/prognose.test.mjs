@@ -10,7 +10,8 @@ const ort = (j, m, t) => new Date(j, m - 1, t, 12).getTime();
 
 test('Haltefrist: jeder Kauf einzeln, Verkäufe mindern die freien Anteile', () => {
   const k = leseKaeufe([[tag(2027, 2, 1), 'X:C', 'A', 100, 50, 2], [tag(2027, 1, 1), 'X:C', 'A', 100, 25, 4], [tag(2027, 3, 1), 'X:C', 'A', 100, '#N/A', 0], [tag(2027, 1, 1), 'X:B', 'B', 1, 1, 9], [], ['x']]);
-  assert.equal(k.length, 3);
+  assert.equal(k.length, 4);
+  assert.equal(k.at(-1).stueck, 0); // Kurs fehlt noch
   const vor = haltefristen(k, 'X:C', 2, Date.UTC(2028, 11, 31));
   assert.deepEqual([vor.gesamt, vor.gesperrt, vor.frei], [6, 6, 0]);
   assert.deepEqual(vor.sperren.map((s) => s.freiAb), [Date.UTC(2029, 0, 1), Date.UTC(2029, 1, 1)]);
@@ -21,7 +22,7 @@ test('Haltefrist: jeder Kauf einzeln, Verkäufe mindern die freien Anteile', () 
 
 test('Bausparen: Gebühr nur im Januar, laufender Monat nur vor dem Zahltag', () => {
   const daten = leseBausparDaten([['Für 100k', 1000, 1, 100, 15, 1000, 4], ['', 1], ['Für 200k', 1, 1, 1, '', 1]]);
-  assert.deepEqual(daten, { 'Für 100k': { rate: 100, gebuehr: 15, zahltag: 4 }, 'Für 200k': { rate: 1, gebuehr: 0, zahltag: 0 } });
+  assert.deepEqual(daten, { 'Für 100k': { rate: 100, gebuehr: 15, zahltag: 4, stichtag: Date.UTC(1899, 11, 31) }, 'Für 200k': { rate: 1, gebuehr: 0, zahltag: 0, stichtag: Date.UTC(1899, 11, 31) } });
   const d = daten['Für 100k'];
   const dez = ort(2026, 12, 23);
   assert.deepEqual([0, 1, 2, 13].map((n) => bausparZufluss(100, d, dez, n)), [0, 85, 100, 85]);

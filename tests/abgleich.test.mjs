@@ -59,12 +59,17 @@ function skript(haupt, blaetter, kurs = () => null, netz = {}) {
   const blatt = (z) => ({
     getDataRange: () => ({ getValues: () => z.map((r, i) => r.map((_, c) => wert(z, i, c))) }),
     getLastRow: () => z.length,
-    getRange: (r, c) => ({
+    getMaxColumns: () => z.breite ?? 26,
+    insertColumnsAfter: (_, n) => { z.breite = (z.breite ?? 26) + n; },
+    getRange: (r, c, _zeilen, n = 1) => {
+      if (c + n - 1 > (z.breite ?? 26)) throw new Error('Bereich außerhalb des Blatts');
+      return {
       getValue: () => wert(z, r - 1, c - 1),
       getFormula: () => (String(z[r - 1][c - 1])[0] === '=' ? z[r - 1][c - 1] : ''),
       setValue: (v) => { z[r - 1][c - 1] = v; },
       setValues: ([w]) => { z[r - 1] ??= []; w.forEach((v, i) => { z[r - 1][c - 1 + i] = v; }); },
-    }),
+      };
+    },
   });
   blaetter.Tabellenblatt1 = haupt;
   const datei = {
@@ -101,6 +106,19 @@ test('Sheet-Skript: eine Zeile je Monat, nur aktuelle Kurse, ein Auslöser', () 
   haupt[4][1] = '#N/A';
   assert.throws(() => s.lauf('sichern', Date.UTC(2027, 0, 2, 21)), /Gesamtwert/);
   assert.equal(b.Monatswerte.length, 3);
+});
+
+test('Sheet-Skript: Teilsummen werden mitgespeichert und von der App gelesen', () => {
+  const haupt = [['Name', 'Kürzel', 'Kurs', 'Kursstatus', 'Geldbetrag'], ['ETF Vermögen', 700, '', '', ''], ['P2P Kredite', 100.004, '', '', ''], ['Bausparverträge', 200, '', '', ''], ['Gesamt', 1000, '', '', '']];
+  const b = { Monatswerte: [['Datum', 'Gesamtwert'], [new Date(Date.UTC(2026, 11, 28, 21)), 900]] };
+  b.Monatswerte.breite = 2; // so breit ist das bestehende Blatt
+  skript(haupt, b).lauf('sichern', Date.UTC(2026, 11, 31, 21));
+  assert.equal(b.Monatswerte.breite, 7);
+  assert.deepEqual(Array.from(b.Monatswerte[0]), ['Datum', 'Gesamtwert', 'ETF Vermögen', 'P2P Kredite', 'Einzel Aktie', 'Altersvorsorge', 'Bausparverträge']);
+  assert.equal(b.Monatswerte.length, 2);
+  assert.deepEqual(Array.from(b.Monatswerte[1]).slice(1), [1000, 700, 100, '', '', 200]);
+  const [z] = leseMonatswerte([[46387.9, ...b.Monatswerte[1].slice(1)]]);
+  assert.deepEqual([z.gesamt, z.p2p, z.bauspar], [1000, 100, 200]);
 });
 
 test('Spalte "Sparrate bis": Datum wird gelesen, falscher Text gemeldet', () => {

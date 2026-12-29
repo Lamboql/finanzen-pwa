@@ -127,6 +127,8 @@ export function buildModel(csvText, einstellungen = STANDARD) {
   // Optionale Spalten: Sperrfrist je Kauf in Jahren. Das Kürzel verbindet die Position mit dem Blatt "Käufe".
   const cHalte = colIn(hr, 'Haltefrist Jahre');
   const cKuerzel = colIn(hr, 'Kürzel');
+  // Optionale Spalte: Teil der Rate, der monatlich gekauft wird. Leer = ganze Rate.
+  const cKauf = colIn(hr, 'Kaufbetrag');
 
   const posZeilen = [];
   for (let r = hr + 1; r < rows.length; r++) {
@@ -138,6 +140,7 @@ export function buildModel(csvText, einstellungen = STANDARD) {
   const p2p = [];
   const aktien = [];
   const altersvorsorge = [];
+  const kaufplan = []; // Positionen, für die das Skript monatlich einen Kauf einträgt
   for (const r of posZeilen) {
     const name = at(r, cLabel);
     // Eine WKN hat genau 6 Zeichen. Andere Zellen in dieser Spalte (z. B. "Gesamt Anteil") zählen nicht.
@@ -152,6 +155,8 @@ export function buildModel(csvText, einstellungen = STANDARD) {
     const monatsrate = zahl(r, C.monat, `${name}, Monatsrate`) ?? 0;
     const haltefrist = cHalte < 0 ? null : zahl(r, cHalte, `${name}, Haltefrist`);
     const aktie = { kuerzel: cKuerzel < 0 ? '' : at(r, cKuerzel), haltefrist: haltefrist > 0 ? Math.round(haltefrist) : null };
+    const kaufbetrag = (cKauf < 0 ? null : zahl(r, cKauf, `${name}, Kaufbetrag`)) ?? monatsrate;
+    if (aktie.kuerzel && monatsrate > 0 && kaufbetrag > 0) kaufplan.push({ name, kuerzel: aktie.kuerzel, rateBis });
     const kapital = pflichtBetrag(zahl(r, C.kapital, `${name}, Kapital`), `${name}, Kapital`, zellName(r, C.kapital));
     // Passt auf den Namen und auf Namen mit Zusatz, z. B. "AVD Eigenanteil + Staat" → "AVD".
     // Steht der Suchtext am Ende, z. B. "Beispiel Altersvorsorge", bleibt der volle Name.
@@ -339,6 +344,7 @@ export function buildModel(csvText, einstellungen = STANDARD) {
     p2p,
     aktien,
     altersvorsorge,
+    kaufplan,
     alterSumme,
     bausparen,
     regionen,

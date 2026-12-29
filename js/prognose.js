@@ -4,11 +4,12 @@ import { rateIn } from './ziel.js';
 const TAG = 86400000;
 const datum = (tag) => Math.round((tag - 25569) * TAG); // Tageszahl aus dem Sheet → Zeitstempel (UTC)
 
-// Blatt "Käufe": Zeilen [Monat, Kürzel, Anlage, Betrag, Kurs, Stück]. Zeilen ohne Stückzahl (Kurs fehlt noch) zählen nicht.
-export function leseKaeufe(zeilen = []) {
-  return zeilen
-    .filter((z) => typeof z[0] === 'number' && z[0] > 0 && z[1] && typeof z[5] === 'number' && z[5] !== 0)
-    .map((z) => ({ ts: datum(z[0]), kuerzel: String(z[1]), stueck: z[5] }))
+// Blatt "Käufe": Zeilen [Monat, Kürzel, Anlage, Betrag, Kurs, Stück]. Fehlt der Kurs noch, ist die Stückzahl 0.
+export function leseKaeufe(zeilen) {
+  const zahl = (x) => (typeof x === 'number' ? x : 0);
+  return (zeilen ?? [])
+    .filter((z) => typeof z[0] === 'number' && z[0] > 0 && z[1])
+    .map((z) => ({ ts: datum(z[0]), kuerzel: String(z[1]), anlage: String(z[2] ?? ''), betrag: zahl(z[3]), kurs: zahl(z[4]), stueck: zahl(z[5]) }))
     .sort((a, b) => a.ts - b.ts);
 }
 
@@ -24,10 +25,10 @@ export function haltefristen(kaeufe, kuerzel, jahre, jetzt = Date.now()) {
   return { gesamt, gesperrt, frei: Math.max(0, gesamt - gesperrt), sperren };
 }
 
-// Blatt "Bausparen": Zeilen [Vertrag, Stand, Stichtag, Rate, Gebühr im Januar, berechneter Stand, Zahltag] → { Vertrag: { rate, gebuehr, zahltag } }
-export function leseBausparDaten(zeilen = []) {
+// Blatt "Bausparen": Zeilen [Vertrag, Stand, Stichtag, Rate, Gebühr im Januar, berechneter Stand, Zahltag] → { Vertrag: { rate, gebuehr, zahltag, stichtag } }
+export function leseBausparDaten(zeilen) {
   const zahl = (x) => (typeof x === 'number' && x > 0 ? x : 0);
-  return Object.fromEntries(zeilen.filter((z) => z[0]).map((z) => [String(z[0]).trim(), { rate: zahl(z[3]), gebuehr: zahl(z[4]), zahltag: zahl(z[6]) }]));
+  return Object.fromEntries((zeilen ?? []).filter((z) => z[0]).map((z) => [String(z[0]).trim(), { rate: zahl(z[3]), gebuehr: zahl(z[4]), zahltag: zahl(z[6]), stichtag: zahl(z[2]) ? datum(z[2]) : null }]));
 }
 
 // Zufluss eines Bausparvertrags n Monate nach dem laufenden Monat. Die Gebühr wird im Januar abgezogen.
