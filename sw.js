@@ -1,6 +1,6 @@
 // Service Worker: Oberfläche offline verfügbar machen.
 // Bei Änderungen an den Dateien die VERSION erhöhen, damit alte Caches entfernt werden.
-const VERSION = 'finanzen-v23';
+const VERSION = 'finanzen-v24';
 const SHELL = [
   './',
   './index.html',
@@ -15,6 +15,7 @@ const SHELL = [
   './js/abgleich.js',
   './js/prognose.js',
   './js/kontrolle.js',
+  './js/demo.js',
   './manifest.webmanifest',
   './icons/icon-192.png',
   './icons/icon-512.png',

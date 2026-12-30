@@ -39,9 +39,19 @@ const feld = (name, titel, wert, extra = '') =>
 
 export const sheetLink = (id) => `https://docs.google.com/spreadsheets/d/${id}/edit`;
 
+const demoSchalter = (an) => `<label class="schalter"><span><strong>Demomodus</strong><br><small>Zeigt überall erfundene Werte. Gilt nur auf diesem Gerät.</small></span>
+      <input id="demo" type="checkbox" role="switch" ${an ? 'checked' : ''}></label>`;
+
+// Im Demomodus bleibt das Formular ausgeblendet, denn es enthält die echten Einstellungen.
+export const demoSeite = () => `<p><a href="#" class="zurueck">← Zurück</a></p>
+    <h1>Einstellungen</h1>
+    ${demoSchalter(true)}
+    <p class="meta">Ihre echten Daten und Einstellungen bleiben unverändert. Sie erscheinen wieder, sobald Sie den Demomodus ausschalten.</p>`;
+
 export function formularHtml(e, fehler = []) {
   return `<p><a href="#" class="zurueck">← Zurück</a></p>
     <h1>Einstellungen</h1>
+    ${demoSchalter(false)}
     <p class="meta">Die App liest das Sheet nur, sie ändert dort nichts.</p>
     ${fehler.length ? `<ul class="warnung">${fehler.map((f) => `<li>${esc(f)}</li>`).join('')}</ul>` : ''}
     <form id="einstellungen" novalidate>

@@ -3,7 +3,8 @@ import { SHEET } from './config.js';
 import { driveFehlerArt, leseMonatswerte, waehleVormonat } from './abgleich.js';
 import { ladeDatei, ladeVerlauf, speichereDatei, speichereVerlauf } from './verlauf.js';
 import { leseLokal, mitStandard, neuerer, speichereLokal, STANDARD } from './einstellungen.js';
-import { formularHtml, leseFormular } from './einstellungen-ansicht.js';
+import { demoDaten, demoEinstellungen, istDemo, setzeDemo } from './demo.js';
+import { demoSeite, formularHtml, leseFormular } from './einstellungen-ansicht.js';
 import { fehlendeZiele, imZiel, leseZiel, mitRest, naechsteRate, rateIn, sparplanVerlauf, TOLERANZ, vergleicheZiel, zielBetraege, ZIEL_FELDER, zielSumme, zielVollstaendig } from './ziel.js';
 import { haltefristen, leseBausparDaten, leseKaeufe, lesePrognose, monateBisMindest, PROGNOSE_FELDER, PROGNOSE_STANDARD, vermoegensPrognose } from './prognose.js';
 import { einzahlungenSeit, kontrolliere, leseAlter, leseRegionen } from './kontrolle.js';
@@ -14,12 +15,14 @@ const prozentGanz = new Intl.NumberFormat('de-DE', { style: 'percent', maximumFr
 const zeit = new Intl.DateTimeFormat('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 const CACHE_KEY = 'finanzen.sheet.v1';
 const GESAMT_KEY = 'finanzen.gesamt.v1';
-const lesenGesamt = () => JSON.parse(localStorage.getItem(GESAMT_KEY) || '[]');
+// Beim Umschalten lädt die Seite neu, daher ändert sich der Wert während der Laufzeit nicht.
+const DEMO = istDemo();
+const lesenGesamt = () => (DEMO ? [] : JSON.parse(localStorage.getItem(GESAMT_KEY) || '[]'));
 
 // Wird unten auf der Startseite angezeigt. Bei jeder Änderung zusammen mit VERSION in sw.js erhöhen.
-const APP_VERSION = 23;
+const APP_VERSION = 24;
 const EINSTELLUNGEN_DATEI = 'einstellungen.json';
-let einstellungen = mitStandard(leseLokal()?.werte);
+let einstellungen = DEMO ? demoEinstellungen() : mitStandard(leseLokal()?.werte);
 const quelle = () => `${einstellungen.sheetId}/${einstellungen.tab}`;
 const STANDARD_QUELLE = `${STANDARD.sheetId}/${STANDARD.tab}`;
 
@@ -131,6 +134,7 @@ async function einstellungenAbgleichen() {
 
 // Anmeldefehler führen zur Login-Ansicht. Netzfehler nutzen den letzten gespeicherten Stand.
 async function laden() {
+  if (DEMO) return demoDaten();
   try {
     if (!accessToken || Date.now() > tokenAblauf) await anmelden('none');
     await einstellungenAbgleichen();
@@ -451,15 +455,18 @@ function viewPrognose(m) {
   const bauspar = m.bausparen.map((b) => ({ stand: b.aktuellerStand ?? 0, mindest: b.mindestguthaben ?? 0, rate: zuflussRate(m, b), daten: bausparDaten[b.zeile] }));
   const rechne = (plus = 0) => vermoegensPrognose(m, bauspar, { ...annahmen, wertpapiere: annahmen.wertpapiere + plus });
   const p = rechne();
-  const tabelle = (zeilen) => `<table class="dauer"><thead><tr><th>in Tsd. €</th>${p.map((x) => `<th>${x.jahr ? `${x.jahr} J.` : 'Heute'}</th>`).join('')}</tr></thead><tbody>${zeilen
-    .map(([name, werte, stark]) => `<tr${stark ? ' class="summe"' : ''}><th scope="row">${name}</th>${werte.map((w) => `<td>${ganz.format(w / 1000)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+  // Die Demowerte sind für Tausend € zu klein.
+  const teiler = DEMO ? 1 : 1000;
+  const stufe = DEMO ? 100 : 1000;
+  const tabelle = (zeilen) => `<table class="dauer"><thead><tr><th>${DEMO ? 'in €' : 'in Tsd. €'}</th>${p.map((x) => `<th>${x.jahr ? `${x.jahr} J.` : 'Heute'}</th>`).join('')}</tr></thead><tbody>${zeilen
+    .map(([name, werte, stark]) => `<tr${stark ? ' class="summe"' : ''}><th scope="row">${name}</th>${werte.map((w) => `<td>${ganz.format(w / teiler)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
   const spalte = (k) => p.map((x) => x[k]);
   const ende = p[p.length - 1];
   const feld = (k) => `<label class="feld"><span>${PROGNOSE_FELDER[k]} (% pro Jahr)</span><input name="${k}" autocomplete="off" value="${prozentText(annahmen[k])}"></label>`;
   return `<p><a href="#" class="zurueck">← Zurück</a></p><h1>Vermögensprognose</h1>
     <p class="meta">Modellrechnung mit gleichbleibenden Annahmen, keine Vorhersage.</p>${driveBox()}
     <div class="karte-gross"><h2>Voraussichtlicher Gesamtwert</h2>
-      <p>In ${ende.jahr} Jahren rund <strong>${eurGanz.format(Math.round(ende.gesamt / 1000) * 1000)}</strong>, in heutiger Kaufkraft rund <strong>${eurGanz.format(Math.round(ende.kaufkraft / 1000) * 1000)}</strong>.</p>
+      <p>In ${ende.jahr} Jahren rund <strong>${eurGanz.format(Math.round(ende.gesamt / stufe) * stufe)}</strong>, in heutiger Kaufkraft rund <strong>${eurGanz.format(Math.round(ende.kaufkraft / stufe) * stufe)}</strong>.</p>
       ${tabelle([['ETFs', spalte('etfs')], ['Einzelaktien', spalte('aktien')], ['Altersvorsorge', spalte('alter')], ['P2P-Kredite', spalte('p2p')], ['Bausparen', spalte('bauspar')],
     ['Gesamt', spalte('gesamt'), true], ['Heutiger Stand und Raten', spalte('eingezahlt')], ['Wertzuwachs', p.map((x) => x.gesamt - x.eingezahlt)], ['Kaufkraft heute', spalte('kaufkraft')]])}</div>
     <div class="karte-gross"><h2>Wenn die Rendite abweicht</h2>
@@ -546,7 +553,7 @@ const inPrognose = () => location.hash === '#prognose';
 const zielInArbeit = () => (inZiel() || inPrognose()) && !!document.activeElement?.closest('#ziel, #prognose');
 
 function zeigeEinstellungen(werte = einstellungen, fehler = []) {
-  main.innerHTML = formularHtml(werte, fehler);
+  main.innerHTML = DEMO ? demoSeite() : formularHtml(werte, fehler);
   window.scrollTo(0, 0);
 }
 
@@ -560,6 +567,8 @@ function render() {
 
 // Zielanteile oder Prognose-Annahmen lokal und in Drive speichern. Die Daten aus dem Sheet bleiben gleich, also nicht neu laden.
 async function speichereTeil(teil) {
+  // Im Demomodus gelten Eingaben nur bis zum nächsten Laden der Seite.
+  if (DEMO) { einstellungen = { ...einstellungen, ...teil }; render(); return; }
   const werte = { ...leseLokal()?.werte, ...teil };
   speichereLokal({ ts: Date.now(), werte });
   einstellungen = mitStandard(werte);
@@ -616,8 +625,8 @@ async function starten() {
     // Ohne Netz schlägt auch Drive fehl. Das meldet schon der Offline-Stand.
     if (!daten.live) driveFehler = null;
     // Einen unvollständigen Gesamtwert nicht speichern, er würde den Vormonatsvergleich verfälschen.
-    if (daten.live && model.betraegeVollstaendig) await verlaufAbgleichen(model.gesamtMitBausparen, daten.ts);
-    statusEl.textContent = daten.live
+    if (!DEMO && daten.live && model.betraegeVollstaendig) await verlaufAbgleichen(model.gesamtMitBausparen, daten.ts);
+    statusEl.textContent = DEMO ? 'Demomodus' : daten.live
       ? `Stand ${zeit.format(daten.ts)}`
       : `Offline-Stand ${zeit.format(daten.ts)}`;
     if (!daten.live) statusEl.title = `Aktualisierung fehlgeschlagen: ${daten.fehler}`;
@@ -637,6 +646,13 @@ async function starten() {
 main.addEventListener('input', (e) => {
   const form = e.target.closest('#ziel');
   if (form) zielSummeZeigen(form);
+});
+
+main.addEventListener('change', (e) => {
+  if (e.target.id !== 'demo') return;
+  setzeDemo(e.target.checked);
+  history.replaceState(null, '', location.pathname);
+  location.reload();
 });
 
 main.addEventListener('submit', async (e) => {
